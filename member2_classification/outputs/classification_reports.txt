@@ -1,0 +1,32 @@
+=== Logistic Regression ===
+              precision    recall  f1-score   support
+
+       Fatal       0.03      0.60      0.05       436
+     Serious       0.21      0.28      0.24      5504
+      Slight       0.87      0.55      0.67     28361
+
+    accuracy                           0.50     34301
+   macro avg       0.37      0.47      0.32     34301
+weighted avg       0.75      0.50      0.59     34301
+
+=== Decision Tree ===
+              precision    recall  f1-score   support
+
+       Fatal       0.03      0.53      0.06       436
+     Serious       0.21      0.33      0.25      5504
+      Slight       0.88      0.56      0.69     28361
+
+    accuracy                           0.53     34301
+   macro avg       0.37      0.47      0.33     34301
+weighted avg       0.76      0.53      0.61     34301
+
+=== Random Forest ===
+              precision    recall  f1-score   support
+
+       Fatal       0.04      0.50      0.07       436
+     Serious       0.22      0.37      0.27      5504
+      Slight       0.88      0.59      0.71     28361
+
+    accuracy                           0.55     34301
+   macro avg       0.38      0.49      0.35     34301
+weighted avg       0.76      0.55      0.63     34301

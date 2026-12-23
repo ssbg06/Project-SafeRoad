@@ -1,0 +1,9 @@
+              precision    recall  f1-score   support
+
+       Fatal       0.04      0.41      0.08       436
+     Serious       0.22      0.37      0.28      5504
+      Slight       0.87      0.63      0.73     28361
+
+    accuracy                           0.59     34301
+   macro avg       0.38      0.47      0.36     34301
+weighted avg       0.76      0.59      0.65     34301
