@@ -1,0 +1,28 @@
+{
+    "project": "Project SafeRoad",
+    "task": "Accident Severity Classification",
+    "selected_model": "Tuned Random Forest",
+    "features": [
+        "Road_Type",
+        "Weather_Conditions",
+        "Road_Surface_Conditions",
+        "Light_Conditions",
+        "Junction_Detail",
+        "Urban_or_Rural_Area",
+        "Day_of_Week",
+        "Number_of_Vehicles",
+        "Speed_limit",
+        "Hour"
+    ],
+    "labels": [
+        "Fatal",
+        "Serious",
+        "Slight"
+    ],
+    "test_metrics": {
+        "accuracy": 0.5895163406314685,
+        "macro_precision": 0.37845630417363035,
+        "macro_recall": 0.4737560538635837,
+        "macro_f1": 0.36235561518778087
+    }
+}
