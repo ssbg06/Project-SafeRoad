@@ -1,0 +1,2 @@
+Selected Model,accuracy,macro_precision,macro_recall,macro_f1
+Tuned Random Forest,0.5895163406314685,0.37845630417363035,0.4737560538635837,0.36235561518778087
