@@ -1,671 +1,468 @@
 
-import streamlit as st
-import pandas as pd
-import numpy as np
-import joblib
-import json
 from pathlib import Path
 
-# =====================================================
-# 1. PAGE SETTINGS
-# =====================================================
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# ---------------- PAGE CONFIG ----------------
 
 st.set_page_config(
-    page_title="Project SafeRoad",
-    page_icon="🚦",
+    page_title="SafeRoad | Intelligence Center",
+    page_icon="🛡️",
     layout="wide"
 )
 
-BASE = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
 
-DATA = BASE / "data" / "dftRoadSafety_Accidents_2016.csv"
+V1_PATH = ROOT / "member1_prediction/results/model_comparison.csv"
+V2_PATH = ROOT / "member1_prediction/results/model_comparison_v2.csv"
 
-PRED_MODEL = BASE / "models" / "best_accident_prediction_model_v2.pkl"
-
-SEVERITY_MODEL = (
-    BASE / "member2_classification" /
-    "models" / "severity_model.joblib"
-)
-
-SEVERITY_INFO = (
-    BASE / "member2_classification" /
-    "models" / "model_information.json"
-)
-
-KMEANS_RESULTS = (
-    BASE / "member3_clustering" /
-    "outputs" / "kmeans_cluster_assignments.csv"
-)
-
-DBSCAN_RESULTS = (
-    BASE / "member3_clustering" /
-    "outputs" / "dbscan_geographical_results.csv"
-)
-
-M1_RESULTS = (
-    BASE / "member1_prediction" /
-    "results" / "model_comparison_v2.csv"
-)
-
-# =====================================================
-# 2. SIMPLE DESIGN
-# =====================================================
+# ---------------- CUSTOM DESIGN ----------------
 
 st.markdown("""
 <style>
-.stApp {
-    background-color: #f5f8fc;
-    color: #172b4d;
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
 }
+
+.stApp {
+    background: linear-gradient(135deg, #07111f, #101d30);
+    color: #f1f5f9;
+}
+
 .block-container {
     padding-top: 2rem;
-    max-width: 1250px;
+    padding-bottom: 3rem;
+    max-width: 1450px;
 }
-h1, h2, h3 {
-    color: #17365d;
+
+section[data-testid="stSidebar"] {
+    background: #0b1728;
 }
-[data-testid="stSidebar"] {
-    background-color: #eaf1fa;
+
+.hero {
+    padding: 30px;
+    border-radius: 20px;
+    background: linear-gradient(110deg, #123b50, #14243e, #20264a);
+    border: 1px solid #28516b;
+    margin-bottom: 25px;
 }
-div[data-testid="stMetric"] {
-    background: white;
-    padding: 16px;
-    border-radius: 12px;
-    border: 1px solid #dce5f0;
+
+.hero h1 {
+    color: #ffffff;
+    font-size: 42px;
+    font-weight: 800;
+    margin-bottom: 5px;
 }
-div.stButton > button {
-    background-color: #2463a6;
-    color: white;
-    border-radius: 8px;
-    border: none;
+
+.hero p {
+    color: #b8d0df;
+    font-size: 16px;
+}
+
+.eyebrow {
+    color: #43e6c4;
+    letter-spacing: 3px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.metric-card {
+    background: linear-gradient(145deg, #172b42, #102033);
+    border: 1px solid #29445e;
+    border-radius: 16px;
+    padding: 20px;
+    min-height: 120px;
+}
+
+.metric-label {
+    color: #9db2c8;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.metric-value {
+    color: #43e6c4;
+    font-size: 30px;
+    font-weight: 800;
+    margin-top: 8px;
+}
+
+.metric-note {
+    color: #9db2c8;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.section-heading {
+    color: #ffffff;
+    font-size: 23px;
+    font-weight: 750;
+    margin-top: 25px;
+    margin-bottom: 12px;
+}
+
+.insight {
+    background: #142a3d;
+    border-left: 4px solid #43e6c4;
+    padding: 18px;
+    border-radius: 10px;
+    color: #dbeafe;
+}
+
+.footer {
+    text-align: center;
+    color: #8297ac;
+    border-top: 1px solid #26384b;
+    padding-top: 20px;
+    margin-top: 40px;
 }
 </style>
 """, unsafe_allow_html=True)
 
-# =====================================================
-# 3. LOAD DATA AND MODELS
-# =====================================================
+
+# ---------------- LOAD RESULTS ----------------
 
 @st.cache_data
-def load_data():
-    if not DATA.exists():
-        return None
-
-    df = pd.read_csv(DATA, low_memory=False)
-
-    df["Date"] = pd.to_datetime(
-        df["Date"], dayfirst=True, errors="coerce"
-    )
-
-    for col in ["Latitude", "Longitude", "Accident_Severity"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-
-    return df
+def load_results(path):
+    return pd.read_csv(path)
 
 
-@st.cache_resource
-def load_prediction_model():
-    if PRED_MODEL.exists():
-        return joblib.load(PRED_MODEL)
-    return None
-
-
-@st.cache_resource
-def load_severity_bundle():
-    if SEVERITY_MODEL.exists():
-        return joblib.load(SEVERITY_MODEL)
-    return None
-
-
-@st.cache_data
-def load_severity_info():
-    if SEVERITY_INFO.exists():
-        with open(SEVERITY_INFO, "r") as f:
-            return json.load(f)
-    return {}
-
-
-@st.cache_data
-def load_csv(path):
-    if path.exists():
-        return pd.read_csv(path)
-    return None
-
-
-df = load_data()
-prediction_model = load_prediction_model()
-severity_bundle = load_severity_bundle()
-severity_info = load_severity_info()
-
-if df is None:
-    st.error(
-        "Dataset not found. Check data/"
-        "dftRoadSafety_Accidents_2016.csv"
-    )
+if not V1_PATH.exists() or not V2_PATH.exists():
+    st.error("Model comparison files were not found.")
+    st.write("Please run both accident prediction programs first.")
     st.stop()
 
-# =====================================================
-# 4. SIDEBAR NAVIGATION
-# =====================================================
+v1 = load_results(V1_PATH)
+v2 = load_results(V2_PATH)
 
-st.sidebar.title("🚦 SafeRoad")
-st.sidebar.caption("Road Accident Analysis")
+for df in (v1, v2):
+    df["Model"] = df["Model"].astype(str)
+
+# ---------------- HERO ----------------
+
+st.markdown("""
+<div class="hero">
+    <div class="eyebrow">🛡️ PROJECT SAFEROAD · AI ANALYTICS</div>
+    <h1>Road Safety Intelligence</h1>
+    <p>Predicting accident trends. Understanding patterns.
+    Building safer roads through data.</p>
+</div>
+""", unsafe_allow_html=True)
+
+# ---------------- SIDEBAR ----------------
+
+st.sidebar.markdown("## 🛡️ SAFEROAD")
+st.sidebar.caption("INTELLIGENCE PLATFORM")
 
 page = st.sidebar.radio(
-    "Navigation",
+    "NAVIGATION",
     [
         "Overview",
-        "Member 1 - Prediction",
-        "Member 2 - Severity",
-        "Member 3 - Clustering"
+        "Model Arena",
+        "Version Comparison",
+        "Prediction Insights"
     ]
 )
 
 st.sidebar.divider()
-st.sidebar.caption("UK Road Safety Dataset | 2016")
+st.sidebar.markdown("### Dataset")
+st.sidebar.write("UK Road Safety — 2016")
+st.sidebar.write("Task: Daily accident trend prediction")
+st.sidebar.write("Models: 3 regression algorithms")
 
-# =====================================================
-# 5. OVERVIEW
-# =====================================================
+# ---------------- BEST MODEL ----------------
+
+best_v1 = v1.loc[v1["RMSE"].idxmin()]
+best_v2 = v2.loc[v2["RMSE"].idxmin()]
+
+improvement = (
+    (best_v1["RMSE"] - best_v2["RMSE"])
+    / best_v1["RMSE"]
+) * 100
+
+# ---------------- METRIC CARD FUNCTION ----------------
+
+def metric_card(label, value, note):
+    st.markdown(f"""
+    <div class="metric-card">
+        <div class="metric-label">{label}</div>
+        <div class="metric-value">{value}</div>
+        <div class="metric-note">{note}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# ---------------- OVERVIEW ----------------
 
 if page == "Overview":
 
-    st.title("Project SafeRoad")
+    st.markdown(
+        '<div class="section-heading">⚡ Performance at a Glance</div>',
+        unsafe_allow_html=True
+    )
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        metric_card("BEST MODEL", best_v2["Model"], "Version 2")
+
+    with c2:
+        metric_card("R² SCORE", f'{best_v2["R2 Score"] * 100:.2f}%',
+                    "Variance explained")
+
+    with c3:
+        metric_card("RMSE", f'{best_v2["RMSE"]:.2f}',
+                    "Lower is better")
+
+    with c4:
+        metric_card("RMSE IMPROVEMENT", f'{improvement:.1f}%',
+                    "Compared with Version 1")
+
+    st.markdown(
+        '<div class="section-heading">📊 Model Performance Overview</div>',
+        unsafe_allow_html=True
+    )
+
+    metric = st.selectbox(
+        "Choose performance metric",
+        ["RMSE", "MAE", "R2 Score"]
+    )
+
+    comparison = pd.concat([
+        v1.assign(Version="Version 1"),
+        v2.assign(Version="Version 2")
+    ])
+
+    fig, ax = plt.subplots(figsize=(11, 4))
+    fig.patch.set_facecolor("#14243a")
+    ax.set_facecolor("#14243a")
+
+    for version, color in [
+        ("Version 1", "#45a6e8"),
+        ("Version 2", "#43e6c4")
+    ]:
+        subset = comparison[comparison["Version"] == version]
+        ax.plot(
+            subset["Model"],
+            subset[metric],
+            marker="o",
+            linewidth=3,
+            markersize=9,
+            label=version,
+            color=color
+        )
+
+    ax.set_title(
+        f"{metric} — Model Comparison",
+        color="white",
+        fontsize=15,
+        pad=15
+    )
+    ax.tick_params(colors="#d5e1ef")
+    ax.set_ylabel(metric, color="white")
+    ax.grid(alpha=0.15)
+    ax.legend(facecolor="#20344b", labelcolor="white")
+    for spine in ax.spines.values():
+        spine.set_color("#40536b")
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    st.markdown(
+        '<div class="insight">💡 <b>Key discovery:</b> '
+        'Version 2 uses historical accident information such as '
+        'previous-day counts and rolling averages. Its best model '
+        'achieved a lower RMSE than Version 1.</div>',
+        unsafe_allow_html=True
+    )
+
+
+# ---------------- MODEL ARENA ----------------
+
+elif page == "Model Arena":
+
+    st.markdown(
+        '<div class="section-heading">🏆 The Model Arena</div>',
+        unsafe_allow_html=True
+    )
+
+    st.write("Compare the three regression algorithms.")
+
+    version = st.radio(
+        "Select experiment",
+        ["Version 1", "Version 2"],
+        horizontal=True
+    )
+
+    data = v1 if version == "Version 1" else v2
+
+    st.dataframe(
+        data.sort_values("RMSE").reset_index(drop=True),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    metric = st.selectbox("Compare by", ["MAE", "RMSE", "R2 Score"])
+
+    fig, ax = plt.subplots(figsize=(9, 4))
+    fig.patch.set_facecolor("#14243a")
+    ax.set_facecolor("#14243a")
+
+    bars = ax.bar(
+        data["Model"],
+        data[metric],
+        color=["#43e6c4", "#45a6e8", "#a78bfa"]
+    )
+
+    ax.set_title(f"{metric} by Model", color="white", fontsize=15)
+    ax.tick_params(colors="#d5e1ef")
+    ax.grid(axis="y", alpha=0.15)
+
+    for spine in ax.spines.values():
+        spine.set_color("#40536b")
+
+    for bar in bars:
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            f"{bar.get_height():.2f}",
+            ha="center",
+            va="bottom",
+            color="white"
+        )
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    winner = data.loc[data["RMSE"].idxmin()]
+
+    st.success(
+        f"Best performer in {version}: {winner['Model']} "
+        f"(RMSE: {winner['RMSE']:.2f})"
+    )
+
+
+# ---------------- VERSION COMPARISON ----------------
+
+elif page == "Version Comparison":
+
+    st.markdown(
+        '<div class="section-heading">🚀 Evolution of the Prediction Model</div>',
+        unsafe_allow_html=True
+    )
+
     st.write(
-        "Understanding road accidents through "
-        "Machine Learning and Data Analysis."
+        "Version 1 uses calendar features. Version 2 adds "
+        "historical accident features."
     )
-
-    total = len(df)
-
-    severity_counts = (
-        df["Accident_Severity"]
-        .map({1: "Fatal", 2: "Serious", 3: "Slight"})
-        .value_counts()
-    )
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Accidents", f"{total:,}")
-    c2.metric("Fatal Accidents", f"{severity_counts.get('Fatal', 0):,}")
-    c3.metric("Recorded Locations", f"{df[['Latitude', 'Longitude']].dropna().shape[0]:,}")
-
-    st.divider()
 
     left, right = st.columns(2)
 
     with left:
-        st.subheader("Accidents by Severity")
-
-        severity_chart = severity_counts.rename_axis(
-            "Severity"
-        ).reset_index(name="Accidents")
-
-        st.bar_chart(
-            severity_chart,
-            x="Severity",
-            y="Accidents"
-        )
+        st.markdown("### Version 1")
+        st.dataframe(v1, use_container_width=True, hide_index=True)
 
     with right:
-        st.subheader("Monthly Accident Trends")
+        st.markdown("### Version 2")
+        st.dataframe(v2, use_container_width=True, hide_index=True)
 
-        monthly = (
-            df.dropna(subset=["Date"])
-            .groupby(df["Date"].dt.month)
-            .size()
-            .reset_index(name="Accidents")
-        )
+    metrics = ["MAE", "RMSE", "R2 Score"]
 
-        monthly.columns = ["Month", "Accidents"]
+    comparison_rows = []
 
-        st.line_chart(
-            monthly,
-            x="Month",
-            y="Accidents"
-        )
+    for metric in metrics:
+        old = best_v1[metric]
+        new = best_v2[metric]
 
-    st.divider()
+        if metric == "R2 Score":
+            change = (new - old) * 100
+            description = f"{change:+.2f} percentage points"
+        else:
+            change = ((old - new) / old) * 100
+            description = f"{change:.2f}% reduction"
 
-    st.subheader("UK Accident Locations")
-
-    map_data = df[
-        ["Latitude", "Longitude"]
-    ].dropna()
-
-    # Keep the map responsive
-    if len(map_data) > 10000:
-        map_data = map_data.sample(
-            10000, random_state=42
-        )
-
-    st.map(
-        map_data.rename(
-            columns={
-                "Latitude": "latitude",
-                "Longitude": "longitude"
-            }
-        ),
-        zoom=5
-    )
-
-    st.caption(
-        "Map displays recorded accident coordinates. "
-        "Points are sampled for display."
-    )
-
-# =====================================================
-# 6. MEMBER 1 - ACCIDENT PREDICTION
-# =====================================================
-
-elif page == "Member 1 - Prediction":
-
-    st.title("Member 1 – Accident Trend Prediction")
-
-    st.write(
-        "Predict the daily number of accidents using "
-        "historical accident information."
-    )
-
-    if prediction_model is None:
-        st.error("Version 2 prediction model not found.")
-        st.stop()
-
-    st.subheader("Enter Prediction Information")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        day = st.selectbox(
-            "Day of Week",
-            list(range(7)),
-            format_func=lambda x: [
-                "Monday", "Tuesday", "Wednesday",
-                "Thursday", "Friday", "Saturday", "Sunday"
-            ][x]
-        )
-
-        month = st.selectbox(
-            "Month",
-            list(range(1, 13))
-        )
-
-        day_of_year = st.number_input(
-            "Day of Year",
-            min_value=1,
-            max_value=366,
-            value=180
-        )
-
-        weekend = 1 if day >= 5 else 0
-
-    with col2:
-        lag1 = st.number_input(
-            "Accidents on Previous Day",
-            min_value=0,
-            value=180
-        )
-
-        lag7 = st.number_input(
-            "Accidents Seven Days Earlier",
-            min_value=0,
-            value=175
-        )
-
-        rolling7 = st.number_input(
-            "Previous 7-Day Average",
-            min_value=0.0,
-            value=170.0
-        )
-
-        rolling30 = st.number_input(
-            "Previous 30-Day Average",
-            min_value=0.0,
-            value=165.0
-        )
-
-    if st.button("Predict Daily Accidents"):
-
-        input_data = pd.DataFrame({
-            "DayOfWeek": [day],
-            "Month": [month],
-            "DayOfYear": [day_of_year],
-            "IsWeekend": [weekend],
-            "Lag_1": [lag1],
-            "Lag_7": [lag7],
-            "Rolling_7": [rolling7],
-            "Rolling_30": [rolling30]
+        comparison_rows.append({
+            "Metric": metric,
+            "Version 1": round(old, 3),
+            "Version 2": round(new, 3),
+            "Change": description
         })
 
-        try:
-            result = prediction_model.predict(input_data)[0]
-
-            st.success(
-                f"Predicted Daily Accidents: {max(0, round(result))}"
-            )
-
-            st.caption(
-                "This is a model estimate based on the "
-                "input values, not a verified future count."
-            )
-
-        except Exception as e:
-            st.error(f"Prediction error: {e}")
-
-    st.divider()
-
-    st.subheader("Version 2 Model Comparison")
-
-    results = load_csv(M1_RESULTS)
-
-    if results is not None:
-        st.dataframe(results, use_container_width=True)
-
-        st.bar_chart(
-            results,
-            x="Model",
-            y="RMSE"
-        )
-    else:
-        st.info("Model comparison results are unavailable.")
-
-# =====================================================
-# 7. MEMBER 2 - SEVERITY CLASSIFICATION
-# =====================================================
-
-elif page == "Member 2 - Severity":
-
-    st.title("Member 2 – Accident Severity Classification")
-
-    st.write(
-        "Estimate the recorded accident severity category "
-        "from the accident conditions entered below."
+    st.markdown("### Performance improvement")
+    st.dataframe(
+        pd.DataFrame(comparison_rows),
+        use_container_width=True,
+        hide_index=True
     )
 
-    if severity_bundle is None:
-        st.error("Severity classification model not found.")
-        st.stop()
-
-    model = severity_bundle["model"]
-    features = severity_bundle["features"]
-    categorical = severity_bundle["categorical_features"]
-
-    preprocessor = model.named_steps["preprocessor"]
-
-    encoder = (
-        preprocessor.named_transformers_["categorical"]
-        .named_steps["encoder"]
+    st.metric(
+        "RMSE Reduction",
+        f"{improvement:.2f}%",
+        delta=f"{best_v1['RMSE'] - best_v2['RMSE']:.2f} fewer RMSE points"
     )
 
-    options = {
-        feature: [str(v) for v in values]
-        for feature, values in zip(
-            categorical, encoder.categories_
-        )
-    }
 
-    with st.form("severity_form"):
+# ---------------- PREDICTION INSIGHTS ----------------
 
-        st.subheader("Road and Weather Conditions")
+elif page == "Prediction Insights":
 
-        a, b = st.columns(2)
-
-        with a:
-            road = st.selectbox(
-                "Road Type", options["Road_Type"]
-            )
-
-            weather = st.selectbox(
-                "Weather Conditions",
-                options["Weather_Conditions"]
-            )
-
-            surface = st.selectbox(
-                "Road Surface",
-                options["Road_Surface_Conditions"]
-            )
-
-            light = st.selectbox(
-                "Light Conditions",
-                options["Light_Conditions"]
-            )
-
-            junction = st.selectbox(
-                "Junction Detail",
-                options["Junction_Detail"]
-            )
-
-        with b:
-            area = st.selectbox(
-                "Urban or Rural Area",
-                options["Urban_or_Rural_Area"]
-            )
-
-            day = st.selectbox(
-                "Day of Week",
-                options["Day_of_Week"]
-            )
-
-            vehicles = st.number_input(
-                "Number of Vehicles",
-                min_value=1,
-                max_value=50,
-                value=2
-            )
-
-            speed = st.number_input(
-                "Speed Limit (mph)",
-                min_value=10,
-                max_value=100,
-                value=30
-            )
-
-            hour = st.slider(
-                "Accident Hour",
-                min_value=0,
-                max_value=23,
-                value=12
-            )
-
-        submitted = st.form_submit_button(
-            "Classify Accident Severity"
-        )
-
-    if submitted:
-
-        values = {
-            "Road_Type": road,
-            "Weather_Conditions": weather,
-            "Road_Surface_Conditions": surface,
-            "Light_Conditions": light,
-            "Junction_Detail": junction,
-            "Urban_or_Rural_Area": area,
-            "Day_of_Week": day,
-            "Number_of_Vehicles": vehicles,
-            "Speed_limit": speed,
-            "Hour": hour
-        }
-
-        input_df = pd.DataFrame(
-            [[values[f] for f in features]],
-            columns=features
-        )
-
-        try:
-            result = model.predict(input_df)[0]
-
-            st.success(
-                f"Estimated Severity Category: {result}"
-            )
-
-            if hasattr(model, "predict_proba"):
-                probabilities = model.predict_proba(input_df)[0]
-
-                probability_df = pd.DataFrame({
-                    "Severity": model.classes_,
-                    "Probability (%)": probabilities * 100
-                })
-
-                st.subheader("Class Probabilities")
-
-                st.bar_chart(
-                    probability_df,
-                    x="Severity",
-                    y="Probability (%)"
-                )
-
-            st.warning(
-                "Research prototype only. This classification "
-                "is not a real-world safety or emergency decision."
-            )
-
-        except Exception as e:
-            st.error(f"Classification error: {e}")
-
-    st.divider()
-
-    st.subheader("Classification Model Performance")
-
-    metrics = severity_info.get("test_metrics", {})
-
-    m1, m2, m3 = st.columns(3)
-
-    m1.metric(
-        "Accuracy",
-        f"{metrics.get('accuracy', 0) * 100:.2f}%"
+    st.markdown(
+        '<div class="section-heading">💡 What Did the Models Discover?</div>',
+        unsafe_allow_html=True
     )
 
-    m2.metric(
-        "Macro Precision",
-        f"{metrics.get('macro_precision', 0):.3f}"
-    )
+    st.markdown("""
+    <div class="insight">
+        <h3>1. Historical data matters</h3>
+        Version 2 introduces lag and rolling-average features,
+        allowing the model to use previous accident counts.
+    </div>
+    """, unsafe_allow_html=True)
 
-    m3.metric(
-        "Macro F1",
-        f"{metrics.get('macro_f1', 0):.3f}"
-    )
+    st.markdown("""
+    <div class="insight">
+        <h3>2. Linear Regression leads</h3>
+        Linear Regression achieved the lowest RMSE in both
+        experiments on their respective test sets.
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.caption(
-        "These are the saved model's held-out test metrics."
-    )
+    st.markdown("""
+    <div class="insight">
+        <h3>3. Better predictions, not perfect predictions</h3>
+        Version 2 achieved an R² score of about 57.21%.
+        There is still unexplained variation in daily accident counts.
+    </div>
+    """, unsafe_allow_html=True)
 
-# =====================================================
-# 8. MEMBER 3 - ACCIDENT CLUSTERING
-# =====================================================
+    st.markdown("""
+    <div class="insight">
+        <h3>4. Important limitation</h3>
+        This experiment uses UK 2016 accident data.
+        It should not be treated as a validated prediction system
+        for other countries or current road conditions.
+    </div>
+    """, unsafe_allow_html=True)
 
-elif page == "Member 3 - Clustering":
+    st.markdown("### Final model results")
+    st.write(f"**Best model:** {best_v2['Model']}")
+    st.write(f"**MAE:** {best_v2['MAE']:.2f}")
+    st.write(f"**RMSE:** {best_v2['RMSE']:.2f}")
+    st.write(f"**R²:** {best_v2['R2 Score']:.4f}")
 
-    st.title("Member 3 – Accident Pattern Clustering")
 
-    st.write(
-        "Explore accident groups and geographical clusters "
-        "identified using clustering algorithms."
-    )
+# ---------------- FOOTER ----------------
 
-    st.subheader("K-Means Clustering")
-
-    kmeans = load_csv(KMEANS_RESULTS)
-
-    if kmeans is not None and "Cluster" in kmeans.columns:
-
-        cluster_counts = (
-            kmeans["Cluster"]
-            .value_counts()
-            .sort_index()
-            .rename_axis("Cluster")
-            .reset_index(name="Accidents")
-        )
-
-        st.bar_chart(
-            cluster_counts,
-            x="Cluster",
-            y="Accidents"
-        )
-
-        st.write("Cluster summary")
-        st.dataframe(
-            cluster_counts,
-            use_container_width=True
-        )
-
-    else:
-        st.info("K-Means cluster results are unavailable.")
-
-    st.divider()
-
-    st.subheader("Geographical DBSCAN Clusters")
-
-    dbscan = load_csv(DBSCAN_RESULTS)
-
-    if dbscan is not None:
-
-        dbscan = dbscan.dropna(
-            subset=["Latitude", "Longitude"]
-        )
-
-        cluster_options = sorted(
-            dbscan["DBSCAN_Cluster"].unique()
-        )
-
-        selected_cluster = st.selectbox(
-            "Select geographical cluster",
-            ["All"] + [str(x) for x in cluster_options]
-        )
-
-        if selected_cluster != "All":
-            dbscan = dbscan[
-                dbscan["DBSCAN_Cluster"].astype(str)
-                == selected_cluster
-            ]
-
-        st.metric(
-            "Locations displayed",
-            f"{len(dbscan):,}"
-        )
-
-        map_data = dbscan[
-            ["Latitude", "Longitude"]
-        ].copy()
-
-        if len(map_data) > 10000:
-            map_data = map_data.sample(
-                10000, random_state=42
-            )
-
-        st.map(
-            map_data.rename(
-                columns={
-                    "Latitude": "latitude",
-                    "Longitude": "longitude"
-                }
-            ),
-            zoom=8
-        )
-
-        st.caption(
-            "DBSCAN groups nearby recorded coordinates. "
-            "Cluster -1 represents noise points."
-        )
-
-    else:
-        st.info("Geographical DBSCAN results are unavailable.")
-
-    st.divider()
-
-    st.info(
-        "K-Means groups accidents based on road and environmental "
-        "features. DBSCAN identifies geographical groups using "
-        "nearby accident coordinates. Clusters show patterns, "
-        "not necessarily accident risk rates."
-    )
-
-# =====================================================
-# 9. FOOTER
-# =====================================================
-
-st.divider()
-
-st.caption(
-    "PROJECT SAFEROAD | UK ROAD SAFETY DATA 2016 | "
-    "Machine Learning Research Project"
-)
+st.markdown("""
+<div class="footer">
+    🛡️ PROJECT SAFEROAD · AI-POWERED ROAD SAFETY ANALYTICS
+    <br><br>
+    Built with Python · Pandas · Scikit-learn · Streamlit
+    <br>
+    Hackathon Project | Member 1 — Accident Trend Prediction
+</div>
+""", unsafe_allow_html=True)
